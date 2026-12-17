@@ -90,6 +90,7 @@ class VideoSnapshot:
     left: float = 0.0
     right: float = 0.0
     fps: float = 0.0
+    t_capture: float = 0.0  # monotonic capture time of ``frame``; 0 = unknown
 
 
 class ApiContext(Protocol):

@@ -81,7 +81,7 @@ the future option for barge-in *during* speech. See STATUS §Phase 4 voice v3.
 1. `SEARCH`
    - Stop and look.
    - If there is no matching detection, turn 35° (committed), pause 0.5 s, and repeat up to 12 steps.
-   - If the target is not in the detector vocabulary, or a full turn finds nothing, ask Gemma once per pause.
+   - A target with no detector class is refused at once ("I don't know what a kitchen looks like yet"); spoken nouns are first mapped to detector classes (`mug` → `cup`). After a full turn that finds nothing, Gemma is asked once (its answer is logged only; it cannot give a bearing).
 2. `APPROACH`
    - `turn = Kp · bearing/half_fov`, with a dead-band of ±3°.
    - `fwd = v_max` while `h_frac < h_stop[class]` and |bearing| < 15° (not a ramp: with the 0.30 floor and 0.35 cap a slowing ramp stalls short of the target; 2026-10-29); otherwise turn in place (a committed gyro-stopped spin at `spin_speed_cap`: small proportional in-place turns stall on a hard floor).
@@ -89,6 +89,8 @@ the future option for barge-in *during* speech. See STATUS §Phase 4 voice v3.
 3. `REACQUIRE`
    - Triggered when the track is lost for more than 1 s.
    - Re-associate the same class near the last box, else turn toward the last-seen side, then go back to SEARCH.
+   - While pursuing, the target is a ByteTrack **track id**, not a class: the locked track stays the target on frames where YOLO relabels it (cup → bowl). VERIFY still requires the class.
+   - Detections older than 1 s are ignored; after 3 s without a fresh frame the mission stops ("My camera stopped").
 4. `VERIFY`
    - Stop and take 3 frames.
    - Detector conf ≥ 0.5 on 2 of 3 frames, **and** the colour check passes, **and** Gemma yes/no = yes.
@@ -190,7 +192,7 @@ rover-assistant/
 - Heading = integrated, bias-corrected gyro z. The firmware yaw is magnetometer-anchored to the robot's own field and does not track rotation (STATUS 2026-10-29).
 - Watchdog of 0.5 s in the brain, plus the firmware heartbeat (verify its timeout in Phase 2).
 - The "stop" regex runs before anything else. `/stop` on the API does the same.
-- Low battery (from T=131 feedback, below the threshold) → refuse motion and announce it.
+- Low battery (from T=131 feedback, below `rover.low_battery_v`, checked when a motion command starts) → refuse motion and announce it.
 
 ## 9. Alternatives kept open
 

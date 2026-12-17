@@ -69,8 +69,8 @@ testable Python project.
 - **Audio:** mic is `USB PnP Sound Device` (16 kHz mono via `plughw`). Speaker
   is `UACDemoV1.0` (native 48 kHz **stereo** S16). ALSA card numbers can change
   across boots, so select devices by name.
-- **OpenCV:** built **without CUDA**. Full-frame undistortion and full-res `videoconvert` cost real CPU. See ARCHITECTURE.md §10 (why legacy was slow) before touching the camera or perception code.
-  Avoid doing it per frame.
+- **OpenCV:** built **without CUDA**. Full-frame undistortion and full-res `videoconvert` cost real CPU.
+  Avoid doing either per frame. See ARCHITECTURE.md §10 (why legacy was slow) before touching the camera or perception code.
 - **Legacy failure mode:** with camera + YOLO + Depth TensorRT engines resident,
   a GPU VLM could not allocate (CUDA OOM). The whole redesign exists to fix
   this. The coexistence GATE in Phase 1 is the most important test in the project.

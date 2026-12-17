@@ -25,6 +25,8 @@ from rover.perception.color import COLOR_RANGES, matches_color
 
 HOLD_S = 0.5  # keep the last detection this long: YOLO flickered a real cup on/off
 # every other tick, and each "lost" halted the wheels (robot run 2026-10-29)
+STALE_S = 1.0  # detections older than this are not evidence (camera or perception stalled)
+BLIND_S = 3.0  # no fresh frame for this long: stop the mission instead of driving blind
 
 
 class _Motor:
@@ -56,11 +58,13 @@ class Mission:
         half_fov_deg,
         h_stops,
         prepare_frame: Callable[[Any], Any] | None = None,
+        known_classes: Callable[[], Any] | None = None,
     ):
         self.body, self.gemma, self.selector, self.log = body, gemma, selector, log
         self.control, self.spin_speed, self.half_fov = control, spin_speed, half_fov_deg
         self.h_stops = dict(h_stops or {})
         self.prepare_frame = prepare_frame  # e.g. undistort: frames sent to Gemma only
+        self.known_classes = known_classes  # detector vocabulary (empty = unknown)
         self._lock = threading.Lock()
         self.motor = _Motor(self, body)
         self._cancel = threading.Event()  # the newest run's event
@@ -113,6 +117,11 @@ class Mission:
     # --- missions --------------------------------------------------------------
 
     def go_to(self, target: str, attributes: tuple[str, ...] = ()) -> None:
+        known = self.known_classes() if self.known_classes is not None else ()
+        if known and target not in known:
+            # No detector class: a full search turn could never find it.
+            self.body.say(f"I don't know what a {target} looks like yet.")
+            return
         self._seek(WorldState(mission="go_to", target=target, attributes=tuple(attributes)))
 
     def follow(self) -> None:
@@ -149,14 +158,20 @@ class Mission:
 
     def _seek(self, s: WorldState) -> None:
         goal = " ".join([*s.attributes, s.target or ""]).strip()
-        s.h_stop = float(self.h_stops.get(s.target, s.h_stop))
+        s.h_stop = float(self.h_stops.get(s.target, self.h_stops.get("default", s.h_stop)))
         if s.mission == "go_to":
             self.body.say(f"Looking for the {goal}.")
         started, last_seen, last_hit = time.monotonic(), None, None
         while not self.cancelled():
             snap = self.body.snapshot()
-            hit = self._match(snap, s.target, s.attributes)
             now = time.monotonic()
+            age = now - snap.t_capture if getattr(snap, "t_capture", 0.0) else 0.0
+            if age > BLIND_S:
+                self.body.halt()
+                self.body.say("I can't see anything. My camera stopped.")
+                return
+            lock = last_hit.track_id if last_hit is not None else None
+            hit = self._match(snap, s.target, s.attributes, lock) if age <= STALE_S else None
             if hit is not None:
                 last_hit, last_seen = hit, now
             elif last_seen is not None and now - last_seen <= HOLD_S:
@@ -180,12 +195,20 @@ class Mission:
             self.wait(1.0 / self.control.tick_hz)
         self.body.halt()
 
-    def _match(self, snap: Any, target: str | None, attributes: tuple[str, ...]) -> Any:
+    def _match(self, snap: Any, target: str | None, attributes: tuple[str, ...], lock=None) -> Any:
+        """The target in this snapshot. ``lock`` is the track id being pursued: that
+        track is the target even on a frame where YOLO calls it something else (cup ->
+        bowl), and it wins over a taller lookalike. VERIFY passes no lock: class only."""
         colours = [a for a in attributes if a in COLOR_RANGES]
-        hits = [d for d in snap.detections if d.cls == target]
-        if colours and snap.frame is not None:
-            hits = [d for d in hits if all(matches_color(snap.frame, d.box, c) for c in colours)]
-        return max(hits, key=lambda d: d.h_frac, default=None)
+        mine = [d for d in snap.detections if lock is not None and d.track_id == lock]
+        for hits in (mine, [d for d in snap.detections if d.cls == target]):
+            if colours and snap.frame is not None:
+                hits = [
+                    d for d in hits if all(matches_color(snap.frame, d.box, c) for c in colours)
+                ]
+            if hits:
+                return max(hits, key=lambda d: d.h_frac)
+        return None
 
     def _run(self, skill: Skill, s: WorldState, snap: Any, hit: Any, goal: str) -> str:
         c = self.control

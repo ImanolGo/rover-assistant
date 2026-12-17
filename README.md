@@ -120,10 +120,10 @@ rover-assistant/
 ```bash
 git clone https://github.com/ImanolGo/rover-assistant && cd rover-assistant
 bash scripts/setup_pytorch_jetson.sh   # CUDA torch/tensorrt wheels
-uv venv --system-site-packages && uv sync
+uv venv --system-site-packages && uv sync --extra moonshine   # moonshine = the default STT
 bash scripts/build_llamacpp.sh         # builds llama-server (pinned commit)
 bash scripts/download_models.sh        # Gemma, Moonshine, Piper, YOLO — ~6 GB
-bash scripts/export_yolo.sh            # TensorRT engine, built on-device
+bash scripts/export_yolo.sh            # TensorRT engine, built on-device (model/size: see the script)
 uv run rover                           # wheels up first!
 ```
 
@@ -160,6 +160,7 @@ jetson:repos/rover-assistant`. Pushing is refused if the Jetson tree is dirty
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The full design, loop rates and memory budget. |
 | [PORTING.md](PORTING.md) | Provenance map: which file came from where and why. |
 | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | How every component is measured. |
+| [docs/detection_tuning.md](docs/detection_tuning.md) | Why YOLO struggles from the rover's camera, and the options ranked. |
 | [docs/wave_rover_json_commands.md](docs/wave_rover_json_commands.md) | Motor firmware command reference. |
 | [AGENTS.md](AGENTS.md) | Ground rules for coding agents working on this repo. |
 

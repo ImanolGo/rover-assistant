@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""bench 1.2: YOLO11n TRT FP16 imgsz 640 — model-only and e2e FPS, with/without ByteTrack.
+"""bench 1.2: YOLO TRT FP16 engine — model-only and e2e FPS, with/without ByteTrack.
 
 End-to-end = pre (letterbox/normalize) + inference + post (NMS). RSS recorded.
 """
@@ -21,16 +21,16 @@ def bench(model_path: str, name: str, n: int = 300, track: bool = False) -> dict
     # warmup 3 runs (plan: warm up 3, then measure N)
     for _ in range(3):
         if track:
-            model.track(frame, persist=True, tracker="bytetrack.yaml", imgsz=640, verbose=False)
+            model.track(frame, persist=True, tracker="bytetrack.yaml", verbose=False)
         else:
-            model(frame, imgsz=640, verbose=False)
+            model(frame, verbose=False)
 
     t0 = time.perf_counter()
     for _ in range(n):
         if track:
-            model.track(frame, persist=True, tracker="bytetrack.yaml", imgsz=640, verbose=False)
+            model.track(frame, persist=True, tracker="bytetrack.yaml", verbose=False)
         else:
-            model(frame, imgsz=640, verbose=False)
+            model(frame, verbose=False)
     dt = time.perf_counter() - t0
 
     import psutil
@@ -45,9 +45,12 @@ if __name__ == "__main__":
     sys.path.insert(0, "bench")
     from common import write_result
 
-    results = {}
-    results["model_only"] = bench("models/yolo_trt/yolo11n_fp16.engine", "model-only (predict)")
-    results["with_bytetrack"] = bench(
-        "models/yolo_trt/yolo11n_fp16.engine", "end-to-end + ByteTrack", track=True
-    )
-    print(write_result("p12_yolo11n_trt_fp16", results))
+    # Optional: another engine to compare (docs/detection_tuning.md), e.g.
+    #   python bench/bench_yolo.py models/yolo_trt/yolo11s_640x832_fp16.engine
+    engine = sys.argv[1] if len(sys.argv) > 1 else "models/yolo_trt/yolo11n_fp16.engine"
+    stem = engine.rsplit("/", 1)[-1].removesuffix(".engine")
+    results = {"engine": engine}
+    results["model_only"] = bench(engine, "model-only (predict)")
+    results["with_bytetrack"] = bench(engine, "end-to-end + ByteTrack", track=True)
+    name = "p12_yolo11n_trt_fp16" if stem == "yolo11n_fp16" else f"p12_{stem}"
+    print(write_result(name, results))

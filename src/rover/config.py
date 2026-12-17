@@ -30,7 +30,7 @@ class PerceptionConfig:
     weights_fallback: str = "models/yolo11n.pt"
     imgsz: int = 640
     conf: float = 0.35
-    tracker: str = "bytetrack.yaml"
+    tracker: str = "config/bytetrack.yaml"
     torch_threads: int = 1
     target_classes_h_stop: dict[str, float] = field(default_factory=dict)
     calibration_file: str = "config/camera_calibration.yaml"
@@ -85,7 +85,7 @@ class PlannerConfig:
 
     url: str = "http://127.0.0.1:8080"
     fallback_url: str | None = None
-    mode: str = "jinja_tools"
+    mode: str = "completion_fewshot"
     max_tokens: int = 96
     temperature: float = 0.2
     image_max_tokens: int = 70
@@ -99,7 +99,10 @@ class LlamaServerConfig:
     binary: str = "~/llama.cpp/build/bin/llama-server"
     model: str = "models/gemma/gemma-4-E2B-it-Q4_K_M.gguf"
     mmproj: str = "models/gemma/mmproj-gemma4-e2b-q8_0.gguf"
-    args: str = "-c 2048 -ngl 99 --jinja --cache-ram 0 --image-max-tokens 70"
+    args: str = (
+        "-c 2048 -ngl 99 --flash-attn on --jinja -np 1 --cache-ram 0 "
+        "--image-min-tokens 70 --image-max-tokens 70 --host 127.0.0.1 --port 8080"
+    )
 
 
 @dataclass

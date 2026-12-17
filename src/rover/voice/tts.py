@@ -90,6 +90,7 @@ class PiperTts:
         self.speaker = speaker
         self._block = max(1, int(self.rate * BLOCK_S))
         self._cancel = threading.Event()
+        self._say_lock = threading.Lock()  # mission, worker and API threads all speak
 
     @staticmethod
     def _load(model_path: str) -> Any:
@@ -118,6 +119,10 @@ class PiperTts:
 
     def say(self, text: str) -> None:
         """Speak ``text``; returns when it has finished playing or was cancelled."""
+        with self._say_lock:  # two interleaved say() calls garble both and share one cancel flag
+            self._say(text)
+
+    def _say(self, text: str) -> None:
         self._cancel.clear()
         for sentence in split_sentences(text):
             if self._cancel.is_set():

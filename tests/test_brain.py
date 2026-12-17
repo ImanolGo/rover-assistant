@@ -108,3 +108,25 @@ def test_decision_log_appends_jsonl(tmp_path):
 def test_selector_reads_gains_from_any_object():
     selector = RuleSelector(SimpleNamespace(search_max_steps=1))
     assert selector.select(_go_to(search_steps=1)) is Skill.ASK_PLANNER
+
+
+def test_spin_gives_up_early_when_the_heading_never_moves(monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(skills.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(skills.time, "monotonic", lambda: clock[0])
+
+    class Frozen:  # gyro feedback lost: the heading never changes
+        def __init__(self):
+            self.driven = 0
+
+        def heading_deg(self):
+            return 0.0
+
+        def drive(self, left, right):
+            self.driven += 1
+
+        def stop(self): ...
+
+    rover = Frozen()
+    skills.spin(rover, 35.0, 0.5)
+    assert 1.5 < clock[0] < 2.0  # 1 s + 35/45 s, not the 4 s cap

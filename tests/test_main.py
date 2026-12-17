@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import numpy as np
@@ -184,5 +185,65 @@ def test_stop_cancels_speech():
         app._tts = FakeTts()
         app.stop()
         assert app._tts.cancelled is True
+    finally:
+        app.close()
+
+
+def test_snapshot_carries_its_capture_time_and_status_reports_frame_age():
+    app = App(_sim_config(), detector=FakeDetector())
+    try:
+        assert app.perceive_once(timeout=2.0)
+        assert app.snapshot().t_capture > 0.0
+        status = app.status()
+        assert 0.0 <= status["frame_age_s"] < 2.0 and status["battery_v"] == 12.2
+    finally:
+        app.close()
+
+
+def test_perception_loop_survives_a_detector_error():
+    class Flaky(FakeDetector):
+        calls = 0
+
+        def detect(self, frame):
+            Flaky.calls += 1
+            if Flaky.calls == 1:
+                raise RuntimeError("TensorRT hiccup")
+            return []
+
+    app = App(_sim_config(), detector=Flaky())
+    try:
+        app.start()
+        deadline = time.monotonic() + 5.0
+        while app.status()["frames"] < 1 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert Flaky.calls >= 2 and app.status()["frames"] >= 1  # the thread kept going
+    finally:
+        app.close()
+
+
+def test_low_battery_refuses_motion_but_still_answers():
+    app = App(_sim_config(), detector=FakeDetector())
+    said = []
+    app.say = said.append
+    app.mission.describe = lambda question: said.append("described")
+    try:
+        app.rover._battery_v = 9.9  # below rover.low_battery_v (10.5)
+        app._execute("go_to", "cup")
+        app._execute("turn_left")
+        assert said == ["My battery is too low to drive."] * 2
+        assert app.rover.commands == []
+        app._execute("describe", raw="what do you see")
+        assert said[-1] == "described"
+    finally:
+        app.close()
+
+
+def test_planner_and_api_targets_are_mapped_to_detector_classes():
+    app = App(_sim_config(), detector=FakeDetector())
+    went = []
+    app.mission.go_to = lambda target, attributes=(): went.append(target)
+    try:
+        app._execute("go_to", "mug")
+        assert went == ["cup"]
     finally:
         app.close()

@@ -140,3 +140,24 @@ def test_intent_is_a_dataclass_with_raw_text():
 
 def test_return_home_says_it_cannot():
     assert classify("go home").response == NOT_YET  # no odometry to find home with
+
+
+@pytest.mark.parametrize(
+    "text,target,attributes",
+    [
+        ("go to the mug", "cup", ()),
+        ("go to the red cup on the table", "cup", ("red",)),
+        ("find my phone please", "cell phone", ()),
+        ("look for the sofa", "couch", ()),
+        ("go to the teddy bear", "teddy bear", ()),
+        ("go to the grey chair next to the door", "chair", ("gray",)),
+        ("go to the kitchen", "kitchen", ()),  # unknown nouns pass through
+    ],
+)
+def test_spoken_nouns_map_to_detector_classes(text, target, attributes):
+    intent = classify(text)
+    assert (intent.name, intent.target, intent.attributes) == ("go_to", target, attributes)
+
+
+def test_vocabulary_skips_the_h_stop_default_key():
+    assert "default" not in vocabulary(["cup", "default"])

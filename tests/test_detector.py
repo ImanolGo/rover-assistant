@@ -53,3 +53,79 @@ def test_fake_detector_returns_scripted_detections():
     assert out == [detection]
     detector.set([])
     assert detector.detect(np.zeros((100, 100, 3), dtype=np.uint8)) == []
+
+
+class _Boxes:
+    """Stand-in for ultralytics ``Boxes``: parallel lists with ``tolist()``."""
+
+    def __init__(self, rows, tracked: bool):
+        self._rows = rows
+        self.id = _Col([r[0] for r in rows]) if tracked else None
+        self.cls = _Col([r[1] for r in rows])
+        self.conf = _Col([r[2] for r in rows])
+        self.xyxy = _Col([[10.0, 10.0, 30.0, 50.0] for _ in rows])
+
+    def __len__(self):
+        return len(self._rows)
+
+
+class _Col(list):
+    def tolist(self):
+        return list(self)
+
+
+class _Result:
+    names = {0: "person", 41: "cup"}
+
+    def __init__(self, boxes):
+        self.boxes = boxes
+
+
+def _yolo_detector(monkeypatch, tmp_path, suffix, boxes):
+    """A YoloDetector over a fake ``ultralytics.YOLO`` that records ``track()`` kwargs."""
+    import sys
+    import types
+
+    calls = []
+
+    class FakeYolo:
+        def __init__(self, path):
+            self.path = path
+
+        def track(self, frame, **kwargs):
+            calls.append(kwargs)
+            return [_Result(boxes)]
+
+    monkeypatch.setitem(sys.modules, "ultralytics", types.SimpleNamespace(YOLO=FakeYolo))
+    weights = tmp_path / f"model{suffix}"
+    weights.write_text("x")
+    from rover.perception.detector import YoloDetector
+
+    return YoloDetector(_geometry(), weights, conf=0.35), calls
+
+
+def test_tracker_gets_weak_boxes_but_untracked_weak_ones_are_not_reported(monkeypatch, tmp_path):
+    # No track yet: ultralytics hands back the raw boxes (id None), down to 0.1.
+    boxes = _Boxes([(None, 41, 0.60), (None, 41, 0.20), (None, 0, 0.34)], tracked=False)
+    detector, calls = _yolo_detector(monkeypatch, tmp_path, ".engine", boxes)
+    out = detector.detect(np.zeros((100, 100, 3), dtype=np.uint8))
+    assert calls[0]["conf"] == pytest.approx(0.1)  # ByteTrack sees the weak ones
+    assert [(d.cls, d.conf) for d in out] == [("cup", 0.60)]
+    assert detector.names == {"person", "cup"}
+
+
+def test_a_tracked_object_survives_a_weak_frame(monkeypatch, tmp_path):
+    boxes = _Boxes([(7, 41, 0.18)], tracked=True)  # the flicker case: conf dipped below 0.35
+    detector, _ = _yolo_detector(monkeypatch, tmp_path, ".engine", boxes)
+    out = detector.detect(np.zeros((100, 100, 3), dtype=np.uint8))
+    assert [(d.cls, d.track_id) for d in out] == [("cup", 7)]
+
+
+def test_imgsz_is_left_to_an_exported_engine_and_passed_for_pt(monkeypatch, tmp_path):
+    frame = np.zeros((100, 100, 3), dtype=np.uint8)
+    engine, engine_calls = _yolo_detector(monkeypatch, tmp_path, ".engine", _Boxes([], False))
+    engine.detect(frame)
+    assert "imgsz" not in engine_calls[0]  # a rectangular engine keeps its exported size
+    weights, pt_calls = _yolo_detector(monkeypatch, tmp_path, ".pt", _Boxes([], False))
+    weights.detect(frame)
+    assert pt_calls[0]["imgsz"] == 640

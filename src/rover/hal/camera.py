@@ -2,7 +2,7 @@
 
 OpenCV has no GStreamer on this Jetson, so the CSI backend uses ``gi``/``Gst``
 directly. The pipeline downscales in hardware (nvvidconv) to 820x616 and hands
-pandas ``BGRx`` straight to the appsink — no CPU ``videoconvert`` (bench 1.1:
+``BGRx`` straight to the appsink — no CPU ``videoconvert`` (bench 1.1:
 50% -> 23% of a core). A background thread keeps only the newest frame, so
 perception always sees the freshest image instead of a queue.
 """
@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+import cv2
 import numpy as np
 
 _IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp"}
@@ -33,6 +34,7 @@ class CameraConfig:
     flip_method: int = 0
     usb_index: int = 0
     file_path: str = "bench/data/frames"
+    max_exposure_ms: float = 0.0  # > 0 caps auto-exposure (less motion blur, more gain noise)
 
 
 def build_csi_pipeline(config: CameraConfig | None = None) -> str:
@@ -40,8 +42,12 @@ def build_csi_pipeline(config: CameraConfig | None = None) -> str:
     config = config or CameraConfig()
     width, height = config.capture
     out_width, out_height = config.output
+    exposure = ""
+    if config.max_exposure_ms > 0:  # nanoseconds; 34000 is the IMX219 minimum
+        exposure = f'exposuretimerange="34000 {int(config.max_exposure_ms * 1e6)}" '
     return (
-        f"nvarguscamerasrc sensor-id={config.sensor_id} sensor-mode=-1 do-timestamp=true ! "
+        f"nvarguscamerasrc sensor-id={config.sensor_id} sensor-mode=-1 do-timestamp=true "
+        f"{exposure}! "
         f"video/x-raw(memory:NVMM),width={width},height={height},"
         f"framerate={config.fps}/1,format=NV12 ! "
         f"nvvidconv flip-method={config.flip_method} ! "
@@ -52,14 +58,16 @@ def build_csi_pipeline(config: CameraConfig | None = None) -> str:
 
 def bgrx_to_bgr(data: Any, width: int, height: int) -> np.ndarray:
     """Convert packed/padded BGRx bytes to a tight ``(h, w, 3)`` uint8 array."""
+    # cv2.cvtColor is SIMD: ~10x faster than a numpy ``[:, :, :3].copy()`` (laptop: 0.18 ms
+    # vs 2.0 ms at 820x616), and the alpha drop was half the camera thread's CPU (STATUS).
     flat = np.frombuffer(data, dtype=np.uint8)
     if flat.size == width * height * 4:
-        return flat.reshape(height, width, 4)[:, :, :3].copy()
+        return cv2.cvtColor(flat.reshape(height, width, 4), cv2.COLOR_BGRA2BGR)
     if height and flat.size % height == 0:
         stride = flat.size // height
         if stride >= width * 4:
-            padded = flat.reshape(height, stride)[:, : width * 4]
-            return padded.reshape(height, width, 4)[:, :, :3].copy()
+            padded = np.ascontiguousarray(flat.reshape(height, stride)[:, : width * 4])
+            return cv2.cvtColor(padded.reshape(height, width, 4), cv2.COLOR_BGRA2BGR)
     raise ValueError(f"unexpected BGRx buffer size {flat.size} for {width}x{height}")
 
 
@@ -113,8 +121,6 @@ class UsbSource:
     """USB webcam via ``cv2.VideoCapture``."""
 
     def __init__(self, config: CameraConfig | None = None):
-        import cv2
-
         self.config = config or CameraConfig()
         self._cv2 = cv2
         self._capture = cv2.VideoCapture(self.config.usb_index)
@@ -133,8 +139,6 @@ class FileSource:
     """Loops over a folder of images (or a single video file) via OpenCV."""
 
     def __init__(self, config: CameraConfig | None = None):
-        import cv2
-
         self._cv2 = cv2
         self.config = config or CameraConfig()
         root = Path(self.config.file_path)

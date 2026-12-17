@@ -5,6 +5,12 @@ laptop it falls back to ``.pt`` weights. Ultralytics is imported lazily, so this
 module (and the whole brain) imports without torch on a laptop. Each
 :class:`Detection` carries the bearing of its box centre and its height
 fraction, which is what the control loop actually uses (no depth model).
+
+ByteTrack is fed everything above ``TRACK_INPUT_CONF``: its second association
+keeps an existing track alive on weak detections, which is what stops a real
+object flickering in and out. ``conf`` still gates what may *start* an object
+(``new_track_thresh`` in ``config/bytetrack.yaml`` mirrors it). See
+docs/detection_tuning.md.
 """
 
 from __future__ import annotations
@@ -63,6 +69,9 @@ class Detection:
         )
 
 
+TRACK_INPUT_CONF = 0.1  # = ByteTrack track_low_thresh; ultralytics' own track() default
+
+
 class Detector(Protocol):
     """Frame -> detections interface (YOLO on the robot, fake on a laptop)."""
 
@@ -76,6 +85,7 @@ def resolve_weights(primary: str | Path, fallback: str | Path | None) -> str:
     if Path(primary).exists():
         return str(primary)
     if fallback and Path(fallback).exists():
+        print(f"detector: {primary} missing, using {fallback} (slower)", flush=True)
         return str(fallback)
     return str(primary)
 
@@ -91,7 +101,7 @@ class YoloDetector:
         *,
         imgsz: int = 640,
         conf: float = 0.35,
-        tracker: str = "bytetrack.yaml",
+        tracker: str = "config/bytetrack.yaml",
         device: str | int | None = None,
         threads: int = 1,
     ):
@@ -112,6 +122,10 @@ class YoloDetector:
         self.device = device
         self.model_path = resolve_weights(model_path, weights_fallback)
         self._model = YOLO(self.model_path)
+        self.names: set[str] = set()  # class names, known after the first frame
+        # An exported engine carries its own (possibly rectangular) input size and
+        # ultralytics reuses it; passing imgsz again would letterbox to the wrong shape.
+        self._size = {"imgsz": self.imgsz} if self.model_path.endswith(".pt") else {}
 
     def detect(self, frame: np.ndarray) -> list[Detection]:
         height, width = frame.shape[:2]
@@ -119,17 +133,19 @@ class YoloDetector:
             frame,
             persist=True,
             tracker=self.tracker,
-            conf=self.conf,
-            imgsz=self.imgsz,
+            conf=min(self.conf, TRACK_INPUT_CONF),
             device=self.device,
             verbose=False,
+            **self._size,
         )
         detections: list[Detection] = []
         for result in results:
             boxes = getattr(result, "boxes", None)
+            names = getattr(result, "names", {}) or {}
+            if not self.names and isinstance(names, dict):
+                self.names = set(names.values())
             if boxes is None or len(boxes) == 0:
                 continue
-            names = getattr(result, "names", {}) or {}
             track_ids = boxes.id.tolist() if boxes.id is not None else None
             classes = boxes.cls.tolist()
             confidences = boxes.conf.tolist()
@@ -140,6 +156,8 @@ class YoloDetector:
                     names.get(class_id, str(class_id)) if isinstance(names, dict) else str(class_id)
                 )
                 track_id = int(track_ids[index]) if track_ids is not None else None
+                if track_id is None and confidences[index] < self.conf:
+                    continue  # weak and untracked: only there to feed the tracker
                 detections.append(
                     Detection.from_box(
                         name,
@@ -162,6 +180,7 @@ class FakeDetector:
     def __init__(self, detections: list[Detection] | None = None, geometry: Any = None):
         self._detections = list(detections or [])
         self.geometry = geometry
+        self.names: set[str] = set()  # empty = vocabulary unknown
 
     def set(self, detections: list[Detection]) -> None:
         self._detections = list(detections)

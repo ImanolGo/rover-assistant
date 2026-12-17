@@ -1,8 +1,8 @@
 """rover.main: asyncio entry point for the brain (``rover`` console script).
 
-Phase 3 runs the perception loop and the debug API; voice (Phase 4) and the
-mission planner (Phase 5) plug into the same process later. This process owns
-the camera thread, the single CUDA context (YOLO) and the rover writer.
+Runs the perception loop, the debug API, the voice listener and the mission
+thread in one process, which owns the camera thread, the single CUDA context
+(YOLO) and the rover writer.
 
     uv run rover                # Jetson / real hardware
     ROVER_SIM=1 .venv/bin/rover # laptop: synthetic frames + DryRunRover + API
@@ -28,7 +28,7 @@ from rover.hal.rover import Rover, open_rover
 from rover.perception.detector import Detector, make_detector
 from rover.perception.geometry import CameraGeometry
 from rover.telemetry.decisions import DecisionLog
-from rover.voice.intents import Intent, classify
+from rover.voice.intents import Intent, canonical_target, classify
 
 
 def select_source(config: RobotConfig) -> None:
@@ -92,6 +92,7 @@ class App:
             half_fov_deg=self.geometry.fov_h_deg() / 2.0,
             h_stops=config.perception.target_classes_h_stop,
             prepare_frame=self.geometry.undistort,  # ARCHITECTURE §5: Gemma frames only
+            known_classes=lambda: getattr(self.detector, "names", ()),
         )
 
     # --- perception loop -----------------------------------------------------
@@ -123,12 +124,21 @@ class App:
                 left=self.left,
                 right=self.right,
                 fps=self.fps,
+                t_capture=t_capture,
             )
         return True
 
     def _loop(self) -> None:
         while not self._stop.is_set():
-            if not self.perceive_once(timeout=1.0):
+            try:
+                fresh = self.perceive_once(timeout=1.0)
+            except Exception as exc:  # noqa: BLE001 - one bad frame must not end perception
+                # A dead thread would leave the last detections on screen for ever;
+                # the mission treats an old snapshot as blind (mission.STALE_S).
+                print(f"perception error: {type(exc).__name__}: {exc}", flush=True)
+                fresh = False
+                time.sleep(0.5)
+            if not fresh:
                 time.sleep(0.005)
 
     def start(self) -> None:
@@ -260,7 +270,10 @@ class App:
     def _execute(self, name: str, target=None, attributes=(), raw: str = "") -> None:
         """Run one intent/tool on the mission thread (the planner maps free text here)."""
         m, v = self.mission, self.config.control.v_max
-        if name == "go_to":
+        if name not in ("describe", "is_there", "unknown", "say", "stop") and self._battery_low():
+            self.say("My battery is too low to drive.")  # ARCHITECTURE §8
+        elif name == "go_to":
+            target = canonical_target(str(target or ""))  # "mug" -> "cup" (planner targets too)
             m.go_to(target, attributes) if target else self.say("Where should I go?")
         elif name in ("follow", "follow_person"):
             self.say("Following you.")
@@ -284,6 +297,8 @@ class App:
                 self.stop()
             elif call.tool == "say":
                 self.say(str(call.args.get("text", "")))
+            elif call.tool == "turn" and self._battery_low():
+                self.say("My battery is too low to drive.")
             elif call.tool == "turn":
                 left = str(call.args.get("direction", "left")).lower() != "right"
                 degrees = float(call.args.get("degrees", 90) or 90)
@@ -297,6 +312,11 @@ class App:
                 attributes = tuple(str(a).lower() for a in attrs)
                 question = str(call.args.get("question") or raw)
                 self._execute(call.tool, call.args.get("target"), attributes, question)
+
+    def _battery_low(self) -> bool:
+        """True when the last (idle) battery reading is below ``rover.low_battery_v``."""
+        volts = self.rover.battery()
+        return volts is not None and volts < self.config.low_battery_v
 
     # --- the mission's body ----------------------------------------------------
 
@@ -330,9 +350,12 @@ class App:
         # the most prominent detection (tallest box), not whichever YOLO listed first
         top = max(snapshot.detections, key=lambda d: d.h_frac, default=None)
         bearing = top.bearing_deg if top is not None else None
+        age = time.monotonic() - snapshot.t_capture if snapshot.t_capture else None
         return {
             "state": self.state,
-            "fps": round(self.fps, 1),
+            "fps": round(self.fps, 1) if age is None or age < 1.0 else 0.0,
+            "frame_age_s": round(age, 2) if age is not None else None,
+            "battery_v": self.rover.battery(),
             "objects": len(snapshot.detections),
             "left": round(self.left, 3),
             "right": round(self.right, 3),

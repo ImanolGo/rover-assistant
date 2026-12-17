@@ -407,3 +407,24 @@ def test_worker_stops_before_speaking_the_acknowledgement():
 
 def test_worker_speaks_before_acting_on_motion_intents():
     assert _run_worker_turn("turn left") == ["say", "intent:turn_left"]
+
+
+def test_worker_survives_an_stt_error():
+    class FlakyStt(FakeStt):
+        def transcribe(self, pcm, sample_rate=16000):
+            self.calls += 1
+            if self.calls == 1:
+                raise ConnectionError("llama-server down")
+            return "turn left"
+
+    intents: list[str] = []
+    worker = ThreadedWorker(FlakyStt(), on_intent=lambda i: intents.append(i.name))
+    worker.start()
+    worker.submit(np.ones(1280, dtype=np.int16))
+    time.sleep(0.4)
+    worker.submit(np.ones(1280, dtype=np.int16))
+    deadline = time.monotonic() + 2.0
+    while not intents and time.monotonic() < deadline:
+        time.sleep(0.01)
+    worker.close()
+    assert intents == ["turn_left"]  # the thread outlived the failed turn

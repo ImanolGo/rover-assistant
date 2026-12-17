@@ -149,7 +149,10 @@ class ThreadedWorker:
                 audio, deadline = self._queue.get(timeout=0.2)
             except queue.Empty:
                 continue
-            self.handle(audio, deadline)
+            try:
+                self.handle(audio, deadline)
+            except Exception as exc:  # noqa: BLE001 - e.g. llama-server down (Gemma STT)
+                print(f"voice: turn failed: {type(exc).__name__}: {exc}", flush=True)
 
     def handle(self, audio: np.ndarray, deadline: float | None = None) -> None:
         """One turn: STT -> intent -> spoken reply (runs on the worker thread)."""

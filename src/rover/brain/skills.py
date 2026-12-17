@@ -64,6 +64,9 @@ def spin(
 
     Blocks; stops early on ``cancelled()`` (a spoken stop) or the timeout.
     """
+    # ~150 deg/s at 0.5: allow 45 deg/s plus 1 s, so a frozen gyro reading (serial
+    # feedback lost) cannot spin a 35 deg search step for the full 4 s.
+    timeout_s = min(timeout_s, 1.0 + abs(degrees) / 45.0)
     start = rover.heading_deg()
     sign = 1.0 if degrees > 0 else -1.0
     goal = max(0.0, abs(degrees) - SPIN_LEAD_DEG)

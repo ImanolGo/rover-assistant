@@ -1,4 +1,4 @@
-"""brain.intents: regex intents, checked before any model runs.
+"""voice.intents: regex intents, checked before any model runs.
 
 Ports the legacy ``SIMPLE_COMMANDS`` table (stop first, always) and adds the
 task intents the planner would otherwise have to handle: ``go_to``,
@@ -77,6 +77,54 @@ _GO_TO = re.compile(
     re.I,
 )
 
+# Spoken noun -> detector (COCO) class. Without this "go to the mug" searched for
+# a class the detector never emits. Two-word classes are matched before the head noun.
+ALIASES = {
+    "mug": "cup",
+    "glass": "cup",
+    "sofa": "couch",
+    "settee": "couch",
+    "television": "tv",
+    "telly": "tv",
+    "monitor": "tv",
+    "screen": "tv",
+    "phone": "cell phone",
+    "mobile": "cell phone",
+    "smartphone": "cell phone",
+    "table": "dining table",
+    "desk": "dining table",
+    "plant": "potted plant",
+    "ball": "sports ball",
+    "football": "sports ball",
+    "teddy": "teddy bear",
+    "computer": "laptop",
+    "bike": "bicycle",
+    "rucksack": "backpack",
+    "me": "person",
+    "man": "person",
+    "woman": "person",
+    "human": "person",
+    "guy": "person",
+    "kid": "person",
+    "child": "person",
+}
+_TWO_WORD = {"cell phone", "dining table", "potted plant", "sports ball", "teddy bear"}
+_TWO_WORD |= {"wine glass", "hot dog", "traffic light", "fire hydrant", "hair drier"}
+# "the cup on the table" / "the cup please": the target ends before these words.
+_TAIL = re.compile(r"\s+(?:on|in|at|by|near|next|under|behind|beside|over|from|please)\b.*$")
+
+
+def canonical_target(phrase: str) -> str:
+    """Map a spoken noun phrase to a detector class name; unknown nouns pass through."""
+    words = [w for w in _WORD.findall((phrase or "").lower()) if w not in COLORS]
+    if not words:
+        return ""
+    pair = " ".join(words[-2:])
+    if pair in _TWO_WORD:
+        return pair
+    return ALIASES.get(words[-1], words[-1])
+
+
 _ARTICLE = re.compile(r"^(?:the|a|an|my|your|his|her|their)\s+", re.I)
 _WORD = re.compile(r"[a-z0-9]+")
 
@@ -113,15 +161,13 @@ def _clean_phrase(rest: str) -> str:
 
 def _split_target(rest: str) -> tuple[str, tuple[str, ...]]:
     """Turn 'the red cup' into ('cup', ('red',)): drop articles, pull out colours."""
-    cleaned = _clean_phrase(rest)
+    cleaned = _TAIL.sub("", _clean_phrase(rest))
     words = _WORD.findall(cleaned)
     if not words:
         return "", ()
-    attributes = tuple(word for word in words if word in COLORS)
-    # The head noun is the last non-colour word, else the last word.
-    nouns = [word for word in words if word not in COLORS]
-    target = nouns[-1] if nouns else words[-1]
-    return target, attributes
+    attributes = tuple("gray" if w == "grey" else w for w in words if w in COLORS)
+    # The head noun is the last non-colour word (as a detector class), else the last word.
+    return canonical_target(cleaned) or words[-1], attributes
 
 
 _VOCAB_VERBS = (
@@ -163,7 +209,7 @@ _VOCAB_VERBS = (
 def vocabulary(targets: Iterable[str] = ()) -> list[str]:
     """The word list for Moonshine ``set_keyterms``: verbs + colours + object names."""
     words = set(_VOCAB_VERBS) | set(COLORS) | {str(t).lower() for t in targets}
-    return sorted(words)
+    return sorted(words - {"default"})  # robot.yaml's h_stop fallback key is not a word
 
 
 def reply_templates() -> list[str]:

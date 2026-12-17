@@ -1,0 +1,10 @@
+# ByteTrack settings for the rover (ultralytics tracker format).
+# The detector feeds the tracker every box >= 0.1 (detector.TRACK_INPUT_CONF) so
+# that weak detections can keep an existing track alive (second association).
+tracker_type: bytetrack
+track_high_thresh: 0.25   # first association
+track_low_thresh: 0.1     # second association: keeps a track through weak frames
+new_track_thresh: 0.35    # keep equal to perception.conf: what may start an object
+track_buffer: 30          # frames a lost track is remembered (~1 s at 30 fps)
+match_thresh: 0.8
+fuse_score: True

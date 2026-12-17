@@ -28,8 +28,8 @@ llama.cpp build commit: d2e54583c7452353eb35d40431281f6ee984332f
 Package pinned: **`moonshine-voice==0.1.5`** (extra `moonshine`). Fetched by
 `scripts/download_models.sh` from `https://download.moonshine.ai/model/...` into
 `models/moonshine/`; only OnnxRuntime flatbuffers (`.ort`) are accepted.
-Default model: **tiny-streaming-en**; **small-streaming-en** is the alternative
-(real-mic results decide — see STATUS §Phase 4 voice v2). Paths below are
+Default model: **small-streaming-en** (`voice.moonshine_model`, operator decision
+2026-10-28 after the B1 real-mic set; tiny was the first default — see STATUS). Paths below are
 relative to `models/moonshine/download.moonshine.ai/model/`.
 
 | File | SHA256 |

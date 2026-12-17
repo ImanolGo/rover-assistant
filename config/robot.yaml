@@ -15,13 +15,14 @@ camera:
   undistort_alpha: 1.0          # (legacy) for frames sent to Gemma only
   usb_index: 0                  # used when backend=usb
   file_path: bench/data/frames  # used when backend=file
+  max_exposure_ms: 0            # (tune) e.g. 8 caps auto-exposure against motion blur; 0 = auto
 
 perception:
   engine: models/yolo_trt/yolo11n_fp16.engine
   weights_fallback: models/yolo11n.pt   # laptop
-  imgsz: 640
-  conf: 0.35
-  tracker: bytetrack.yaml
+  imgsz: 640                    # .pt fallback only; an engine uses its exported size
+  conf: 0.35                    # what may start an object; tracked ones survive down to 0.1
+  tracker: config/bytetrack.yaml  # new_track_thresh there mirrors conf
   torch_threads: 1              # cap torch's CPU pool (1 brain process, GPU does the work)
   target_classes_h_stop:        # (tune) box height fraction at which to stop
     cup: 0.40

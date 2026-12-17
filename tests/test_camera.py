@@ -114,3 +114,9 @@ def test_file_source_loops_images(tmp_path):
     assert third[0].shape == (4, 6, 3)
     # Loops back to the first image.
     assert np.array_equal(third[0][0, 0], first[0][0, 0])
+
+
+def test_csi_pipeline_can_cap_the_exposure():
+    assert "exposuretimerange" not in build_csi_pipeline(CameraConfig())
+    pipeline = build_csi_pipeline(CameraConfig(max_exposure_ms=8))
+    assert 'do-timestamp=true exposuretimerange="34000 8000000" ! ' in pipeline

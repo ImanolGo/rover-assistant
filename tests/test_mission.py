@@ -205,3 +205,68 @@ def test_frames_for_gemma_are_prepared_and_detections_are_not(tmp_path):
     mission.prepare_frame = lambda frame: frame + 1
     _run(mission, mission.describe, "What do you see?")
     assert seen and int(seen[0].max()) == 1  # undistorted copy, not the raw frame
+
+
+def test_a_stalled_camera_stops_the_mission_instead_of_driving_blind(tmp_path):
+    class StalledBody(Body):  # the last snapshot still shows the cup, but it is old
+        def snapshot(self):
+            snap = super().snapshot()
+            snap.t_capture = time.monotonic() - 10.0
+            return snap
+
+    body = StalledBody(lambda body: [_det(bearing=0.0, h_frac=0.2)])
+    mission = _mission(body, Gemma(), tmp_path)
+    _run(mission, mission.go_to, "cup")
+    assert body.said[-1] == "I can't see anything. My camera stopped."
+    assert not any(left > 0 and right > 0 for left, right in body.drives)  # never approached
+
+
+def test_slightly_old_detections_are_not_followed(tmp_path):
+    class LaggingBody(Body):
+        def snapshot(self):
+            snap = super().snapshot()
+            snap.t_capture = time.monotonic() - 2.0  # > STALE_S, < BLIND_S
+            return snap
+
+    body = LaggingBody(lambda body: [_det(bearing=0.0, h_frac=0.2)])
+    mission = _mission(body, Gemma("No."), tmp_path)
+    _run(mission, mission.go_to, "cup")
+    assert "APPROACH" not in body.states and body.states[-2:] == ["ABORT", "IDLE"]
+
+
+def test_unknown_class_fails_fast_when_the_vocabulary_is_known(tmp_path):
+    body = Body(lambda body: [])
+    mission = _mission(body, Gemma(), tmp_path)
+    mission.known_classes = lambda: {"cup", "person"}
+    _run(mission, mission.go_to, "kitchen")
+    assert body.said == ["I don't know what a kitchen looks like yet."]
+    assert body.drives == []
+
+
+def test_the_locked_track_wins_over_a_bigger_lookalike(tmp_path):
+    mission = _mission(Body(lambda body: []), Gemma(), tmp_path)
+    mine = Detection("cup", 0.8, (10, 10, 30, 40), 1, 0.0, 0.2)
+    other = Detection("cup", 0.8, (40, 10, 70, 55), 2, 20.0, 0.3)
+    snap = VideoSnapshot(frame=None, detections=[mine, other])
+    assert mission._match(snap, "cup", ()) is other  # no lock: the tallest
+    assert mission._match(snap, "cup", (), 1) is mine
+    assert mission._match(snap, "cup", (), 9) is other  # the locked track is gone
+    flipped = Detection("bowl", 0.4, (10, 10, 30, 40), 1, 0.0, 0.2)  # same track, new label
+    snap = VideoSnapshot(frame=None, detections=[flipped])
+    assert mission._match(snap, "cup", (), 1) is flipped  # pursued through the class flip
+    assert mission._match(snap, "cup", ()) is None  # verification still needs the class
+
+
+def test_h_stop_falls_back_to_the_configured_default(tmp_path):
+    seen = []
+
+    class Spy(RuleSelector):
+        def select(self, s):
+            seen.append(s.h_stop)
+            return super().select(s)
+
+    body = Body(lambda body: [])
+    mission = Mission(body, Gemma(), Spy(CONTROL), DecisionLog(tmp_path), CONTROL, 0.5, 31.0, {
+        "cup": 0.4, "default": 0.45})  # fmt: skip
+    _run(mission, mission.go_to, "bottle")
+    assert seen[0] == 0.45

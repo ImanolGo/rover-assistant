@@ -1,0 +1,105 @@
+{
+  "name": "p3b_detect_marginal_laptop",
+  "date": "2026-11-17T08:46:00",
+  "commit": "e439506 + review patch (uncommitted)",
+  "power_mode": "n/a",
+  "clocks": "n/a",
+  "frames": 150,
+  "frame_size": [
+    820,
+    616
+  ],
+  "matching_yolo11n": {
+    "bus@0.16": {
+      "old": {
+        "seen": 85,
+        "flips": 60
+      },
+      "new": {
+        "seen": 142,
+        "flips": 5
+      }
+    },
+    "bus@0.12": {
+      "old": {
+        "seen": 12,
+        "flips": 24
+      },
+      "new": {
+        "seen": 147,
+        "flips": 3
+      }
+    },
+    "person@0.1": {
+      "old": {
+        "seen": 35,
+        "flips": 35
+      },
+      "new": {
+        "seen": 95,
+        "flips": 16
+      }
+    },
+    "person@0.08": {
+      "old": {
+        "seen": 3,
+        "flips": 4
+      },
+      "new": {
+        "seen": 7,
+        "flips": 4
+      }
+    }
+  },
+  "sweep": {
+    "yolo11n imgsz=640": {
+      "bus@0.16": 91,
+      "bus@0.12": 15,
+      "person@0.1": 81,
+      "person@0.08": 15
+    },
+    "yolo11n imgsz=(640, 832)": {
+      "bus@0.16": 120,
+      "bus@0.12": 59,
+      "person@0.1": 150,
+      "person@0.08": 114
+    },
+    "yolo11s imgsz=640": {
+      "bus@0.16": 147,
+      "bus@0.12": 150,
+      "person@0.1": 150,
+      "person@0.08": 147
+    },
+    "yolo11s imgsz=(640, 832)": {
+      "bus@0.16": 120,
+      "bus@0.12": 149,
+      "person@0.1": 150,
+      "person@0.08": 150
+    },
+    "yolo26n imgsz=640": {
+      "bus@0.16": 62,
+      "bus@0.12": 0,
+      "person@0.1": 25,
+      "person@0.08": 1
+    },
+    "yolo26n imgsz=(640, 832)": {
+      "bus@0.16": 105,
+      "bus@0.12": 31,
+      "person@0.1": 145,
+      "person@0.08": 30
+    },
+    "yolo26s imgsz=640": {
+      "bus@0.16": 140,
+      "bus@0.12": 139,
+      "person@0.1": 150,
+      "person@0.08": 99
+    },
+    "yolo26s imgsz=(640, 832)": {
+      "bus@0.16": 137,
+      "bus@0.12": 141,
+      "person@0.1": 150,
+      "person@0.08": 149
+    }
+  },
+  "host": "x86_64 cloud VM, CPU only, torch 2.14.1, ultralytics 8.4.123, .pt weights (not the Jetson)"
+}
