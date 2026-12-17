@@ -322,7 +322,10 @@ def _pactl_names(kind: str) -> list[str]:
 def _find_pulse(kind: str, name: str) -> str | None:
     """Return the PulseAudio/PipeWire sink/source matching ``name`` (normalised)."""
     needle = _normalise(name)
-    return next((n for n in _pactl_names(kind) if needle in _normalise(n)), None)
+    # A card with a speaker also lists "<sink>.monitor" among the sources: a loopback of
+    # our own playback, not the mic (reSpeaker 2026-12-17: it sorts first).
+    names = (n for n in _pactl_names(kind) if not n.endswith(".monitor"))
+    return next((n for n in names if needle in _normalise(n)), None)
 
 
 def find_pulse_sink(name: str) -> str | None:

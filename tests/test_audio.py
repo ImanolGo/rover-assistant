@@ -8,6 +8,7 @@ import wave
 import numpy as np
 import pytest
 
+from rover.hal import audio
 from rover.hal.audio import (
     AlsaCapture,
     AudioConfig,
@@ -147,3 +148,9 @@ def test_capture_realigns_after_a_flush_cut_a_sample():
     capture = _capture(stereo[1:])  # one byte of the first sample was flushed away
     capture._offset = 1
     assert np.array_equal(capture.read_frame(), np.arange(1, 17))
+
+
+def test_pulse_source_skips_the_speaker_monitor(monkeypatch):
+    names = ["alsa_output.usb-ReSpeaker_Lite.monitor", "alsa_input.usb-ReSpeaker_Lite"]
+    monkeypatch.setattr(audio, "_pactl_names", lambda kind: names)
+    assert audio.find_pulse_source("ReSpeaker Lite") == names[1]
