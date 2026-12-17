@@ -116,9 +116,10 @@ _TAIL = re.compile(r"\s+(?:on|in|at|by|near|next|under|behind|beside|over|from|p
 
 def canonical_target(phrase: str) -> str:
     """Map a spoken noun phrase to a detector class name; unknown nouns pass through."""
-    words = [w for w in _WORD.findall((phrase or "").lower()) if w not in COLORS]
+    spoken = _WORD.findall((phrase or "").lower())
+    words = [w for w in spoken if w not in COLORS]
     if not words:
-        return ""
+        return "orange" if "orange" in spoken else ""  # the fruit is also a detector class
     pair = " ".join(words[-2:])
     if pair in _TWO_WORD:
         return pair

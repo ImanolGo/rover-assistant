@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from rover.voice.intents import NOT_YET, Intent, classify, is_stop, strip_wake_phrase, vocabulary
+from rover.voice.intents import (
+    NOT_YET,
+    Intent,
+    canonical_target,
+    classify,
+    is_stop,
+    strip_wake_phrase,
+    vocabulary,
+)
 
 
 @pytest.mark.parametrize(
@@ -161,3 +169,9 @@ def test_spoken_nouns_map_to_detector_classes(text, target, attributes):
 
 def test_vocabulary_skips_the_h_stop_default_key():
     assert "default" not in vocabulary(["cup", "default"])
+
+
+def test_orange_is_a_target_as_well_as_a_colour():
+    assert canonical_target("orange") == "orange"
+    assert classify("go to the orange").target == "orange"
+    assert canonical_target("orange cup") == "cup"
