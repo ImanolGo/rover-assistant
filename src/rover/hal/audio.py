@@ -39,7 +39,7 @@ class AudioConfig:
     mic_channels: int = 2  # captured; only mic_channel is used
     mic_channel: int = 0
     mic_gain: float = 1.0  # software gain on top of the board's AGC
-    speaker_volume: float = 0.5  # software playback gain, 0..1
+    speaker_volume: float = 0.2  # software playback gain, 0..1
     speaker_rate: int = 16000
     speaker_channels: int = 2
     frame_ms: int = 80

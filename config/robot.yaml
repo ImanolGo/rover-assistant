@@ -69,7 +69,7 @@ audio:
   mic_channels: 2
   mic_channel: 0                     # (tune) bench_audio_levels.py says if 0 and 1 differ
   mic_gain: 1.0                      # (tune) software, on top of the board's AGC
-  speaker_volume: 0.5                # (tune) software, 0..1
+  speaker_volume: 0.2                # (tune) software, 0..1; 0.5 was too loud (2026-12-17)
   speaker_rate: 16000                # USB firmware is 16 kHz
   speaker_channels: 2
   frame_ms: 80

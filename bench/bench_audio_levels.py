@@ -151,7 +151,7 @@ def main() -> int:
     parser.add_argument("mode", choices=["noise", "speech", "echo"])
     parser.add_argument("--label", default="run", help="e.g. 1m, 2m_tv_on")
     parser.add_argument("--seconds", type=float, default=8.0)
-    parser.add_argument("--volumes", default="0.2,0.35,0.5,0.7,1.0")
+    parser.add_argument("--volumes", default="0.05,0.1,0.2,0.3")
     args = parser.parse_args()
 
     robot_config = load_config()
