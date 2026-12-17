@@ -1,10 +1,11 @@
 """hal.audio: microphone capture and speaker playback HAL.
 
-Ports the legacy ROS2 audio nodes without ROS. The mic is a USB device
-(``USB PnP Sound Device``) captured at 16 kHz mono through ``arecord`` in
-80 ms frames; the speaker (``UACDemoV1.0``) is fed 48 kHz stereo S16 through
-``aplay`` (PortAudio cannot open the card while pipewire holds it). Device
-numbers move across boots, so both ends are selected by name substring.
+Ports the legacy ROS2 audio nodes without ROS. Mic and speaker are one USB card,
+a reSpeaker Lite (XMOS XU316, USB firmware): 16 kHz stereo both ways, with echo
+cancellation, noise suppression and AGC on the board. ``arecord`` captures it in
+80 ms frames (one channel is kept) and ``aplay`` plays to it; playback must go
+through this card, or the echo canceller has no reference. Device numbers move
+across boots, so both ends are selected by name substring.
 Laptop/sim uses :class:`WavSource` and :class:`NullSpeaker`.
 """
 
@@ -32,10 +33,14 @@ _ALSA_LINE = re.compile(r"card (\d+): ([^\[]*)\[([^\]]+)\], device (\d+): ([^\[]
 class AudioConfig:
     """Tunables for the audio HAL (defaults mirror config/robot.yaml)."""
 
-    mic_name: str = "USB PnP Sound Device"
-    speaker_name: str = "UACDemoV1.0"
+    mic_name: str = "ReSpeaker Lite"
+    speaker_name: str = "ReSpeaker Lite"
     mic_rate: int = 16000
-    speaker_rate: int = 48000
+    mic_channels: int = 2  # captured; only mic_channel is used
+    mic_channel: int = 0
+    mic_gain: float = 1.0  # software gain on top of the board's AGC
+    speaker_volume: float = 0.5  # software playback gain, 0..1
+    speaker_rate: int = 16000
     speaker_channels: int = 2
     frame_ms: int = 80
     speaker_latency_s: float = 0.2  # sound-server/device delay after aplay (tune on robot)
@@ -87,6 +92,13 @@ def normalize_int16(
         if gain > 1.0:
             return (frame * gain).astype(np.int16)
     return frame
+
+
+def apply_gain(frame: np.ndarray, gain: float) -> np.ndarray:
+    """Scale int16 audio by ``gain``, clipping instead of wrapping; returns a copy."""
+    if gain == 1.0:
+        return frame.copy()
+    return np.clip(frame.astype(np.float32) * gain, -32768, 32767).astype(np.int16)
 
 
 def _resample_mono(samples: np.ndarray, source_rate: int, target_rate: int) -> np.ndarray:
@@ -219,7 +231,12 @@ class AlsaCapture:
         if self.source:
             target = "pulse"
             env = {**os.environ, "PULSE_SOURCE": self.source}
-        args = f"-r {config.mic_rate} -c 1 -f S16_LE -t raw --buffer-size=8192".split()
+        rate, channels = config.mic_rate, config.mic_channels
+        if not 0 <= config.mic_channel < channels:
+            raise ValueError(f"mic_channel {config.mic_channel} outside 0..{channels - 1}")
+        self._sample_bytes = 2 * channels  # one sample of every channel
+        self._offset = 0  # bytes past a sample boundary (after a flush)
+        args = f"-r {rate} -c {channels} -f S16_LE -t raw --buffer-size=8192".split()
         self._proc = subprocess.Popen(
             ["arecord", "-D", target, *args],
             stdout=subprocess.PIPE,
@@ -228,20 +245,27 @@ class AlsaCapture:
         )
 
     def read_frame(self) -> np.ndarray | None:
-        needed = self.config.frame_samples * 2
+        channels = self.config.mic_channels
+        if self._offset:  # a flush cut a sample in half: drop the rest of it
+            self._proc.stdout.read(self._sample_bytes - self._offset)
+            self._offset = 0
+        needed = self.config.frame_samples * self._sample_bytes
         buffer = b""
         while len(buffer) < needed:
             chunk = self._proc.stdout.read(needed - len(buffer))
             if not chunk:
                 return None
             buffer += chunk
-        return np.frombuffer(buffer, dtype=np.int16).copy()
+        data = np.frombuffer(buffer, dtype=np.int16)[self.config.mic_channel :: channels]
+        return apply_gain(data, self.config.mic_gain)
 
     def flush(self) -> int:
         """Discard audio already buffered by ``arecord`` (see :func:`drain_fd`)."""
         if self._proc.stdout is None:
             return 0
-        return drain_fd(self._proc.stdout.fileno())
+        drained = drain_fd(self._proc.stdout.fileno())
+        self._offset = (self._offset + drained) % self._sample_bytes
+        return drained
 
     def close(self) -> None:
         self._proc.terminate()
@@ -389,7 +413,7 @@ class AlsaSpeaker:
 
     def play(self, samples: np.ndarray, rate: int) -> None:
         """Queue audio; returns at once (use :meth:`drain` to wait until heard)."""
-        fmt = to_speaker_format(samples, rate, self.config)
+        fmt = to_speaker_format(samples, rate, self.config) * self.config.speaker_volume
         pcm = (np.clip(fmt, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
         with self._lock:
             self._queue += pcm

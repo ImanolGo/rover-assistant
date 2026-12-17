@@ -5,8 +5,8 @@ Run on the Jetson:
 
     .venv/bin/python hardware_tests/test_audio.py --seconds 3
 
-Records through the USB mic at 16 kHz mono, reports the peak level, and plays
-the clip back through the UACDemoV1.0 speaker (resampled to 48 kHz stereo).
+Records through the reSpeaker Lite at 16 kHz, reports the peak level, and plays
+the clip back through the same board's speaker.
 """
 
 from __future__ import annotations

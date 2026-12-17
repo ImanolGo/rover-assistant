@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import io
 import wave
 
 import numpy as np
 import pytest
 
 from rover.hal.audio import (
+    AlsaCapture,
     AudioConfig,
     NullSpeaker,
     WavSource,
@@ -67,7 +69,7 @@ def test_normalize_leaves_silence_and_loud_untouched():
 
 
 def test_to_speaker_format_resamples_and_fans_out_stereo():
-    config = AudioConfig()
+    config = AudioConfig(speaker_rate=48000)
     samples = (np.sin(np.linspace(0, 20, 1600)) * 20000).astype(np.int16)
     out = to_speaker_format(samples, 16000, config)
     assert out.dtype == np.float32
@@ -117,3 +119,31 @@ def test_null_speaker_records():
     speaker.play(np.ones(10, dtype=np.float32), 16000)
     assert len(speaker.played) == 1
     speaker.close()
+
+
+class _PipeProc:
+    def __init__(self, data: bytes):
+        self.stdout = io.BytesIO(data)
+
+
+def _capture(data: bytes, **overrides) -> AlsaCapture:
+    capture = AlsaCapture.__new__(AlsaCapture)  # no arecord on CI
+    capture.config = AudioConfig(frame_ms=1, **overrides)
+    capture._proc = _PipeProc(data)
+    capture._sample_bytes = 2 * capture.config.mic_channels
+    capture._offset = 0
+    return capture
+
+
+def test_capture_keeps_one_channel_and_applies_gain():
+    stereo = np.column_stack([np.full(16, 100), np.full(16, -20000)]).astype(np.int16)
+    assert np.all(_capture(stereo.tobytes()).read_frame() == 100)
+    loud = _capture(stereo.tobytes(), mic_channel=1, mic_gain=2.0).read_frame()
+    assert np.all(loud == -32768)  # clipped, not wrapped
+
+
+def test_capture_realigns_after_a_flush_cut_a_sample():
+    stereo = np.column_stack([np.arange(32), np.zeros(32)]).astype(np.int16).tobytes()
+    capture = _capture(stereo[1:])  # one byte of the first sample was flushed away
+    capture._offset = 1
+    assert np.array_equal(capture.read_frame(), np.arange(1, 17))

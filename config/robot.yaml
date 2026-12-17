@@ -63,10 +63,14 @@ control:
   max_mission_s: 120             # go_to gives up after this long
 
 audio:
-  mic_name: "USB PnP Sound Device"   # (legacy) select by name, card numbers move
-  speaker_name: "UACDemoV1.0"        # (legacy) native 48 kHz stereo S16
+  mic_name: "ReSpeaker Lite"         # select by name, card numbers move
+  speaker_name: "ReSpeaker Lite"     # must be the same board: AEC needs its own playback
   mic_rate: 16000
-  speaker_rate: 48000
+  mic_channels: 2
+  mic_channel: 0                     # (tune) bench_audio_levels.py says if 0 and 1 differ
+  mic_gain: 1.0                      # (tune) software, on top of the board's AGC
+  speaker_volume: 0.5                # (tune) software, 0..1
+  speaker_rate: 16000                # USB firmware is 16 kHz
   speaker_channels: 2
   frame_ms: 80
   speaker_latency_s: 0.2             # (tune) output delay after aplay; drain() waits for it

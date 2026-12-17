@@ -448,3 +448,13 @@ def test_play_wav_returns_after_the_chime_played(monkeypatch, tmp_path):
     started = time.monotonic()
     play_wav(speaker, str(path))
     assert time.monotonic() - started >= 0.18
+
+
+def test_speaker_volume_scales_playback(monkeypatch):
+    monkeypatch.setattr(AlsaSpeaker, "_spawn", lambda self: setattr(self, "_proc", _FakeAplay()))
+    monkeypatch.setattr(AlsaSpeaker, "_feed", lambda self: None)
+    speaker = AlsaSpeaker(AudioConfig(speaker_volume=0.25), device="fake")
+    speaker.play(np.full(160, 0.8, dtype=np.float32), 16000)
+    assert abs(np.frombuffer(bytes(speaker._queue), dtype="<i2").max() - 0.2 * 32767) <= 1
+    speaker._queue.clear()
+    speaker.close()
