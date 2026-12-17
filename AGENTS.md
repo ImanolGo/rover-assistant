@@ -66,9 +66,10 @@ testable Python project.
 - **IMU:** the gyro bias is measured at every boot (legacy saw ~0.36 rad/s; 2026-10
   boots measured ~0). Never use the firmware yaw (see rule 4): heading = integrated,
   bias-corrected gyro z.
-- **Audio:** mic is `USB PnP Sound Device` (16 kHz mono via `plughw`). Speaker
-  is `UACDemoV1.0` (native 48 kHz **stereo** S16). ALSA card numbers can change
-  across boots, so select devices by name.
+- **Audio:** mic and speaker are one USB card, a reSpeaker Lite (`ReSpeaker Lite`, USB
+  firmware 2.0.7, 16 kHz stereo both ways, no mixer controls). Playback must go through
+  it. Its sink also has a `.monitor` source with the same name: never record from that.
+  ALSA card numbers can change across boots, so select devices by name.
 - **OpenCV:** built **without CUDA**. Full-frame undistortion and full-res `videoconvert` cost real CPU.
   Avoid doing either per frame. See ARCHITECTURE.md §10 (why legacy was slow) before touching the camera or perception code.
 - **Legacy failure mode:** with camera + YOLO + Depth TensorRT engines resident,

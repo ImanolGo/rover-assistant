@@ -94,8 +94,8 @@ dozen nodes), **no depth model** (distance from object height in frame), and
 | [Waveshare Wave Rover](https://www.waveshare.com/wave-rover.htm) | 4WD chassis with ESP32 motor firmware (JSON over serial) |
 | NVIDIA Jetson Orin Nano 8 GB Super | The brain — setup notes in [docs/jetson_setup.md](docs/jetson_setup.md) |
 | IMX219 CSI camera (160° FOV) | Vision; hardware-downscaled to 820×616 |
-| USB microphone (16 kHz mono) | Voice input |
-| USB speaker (48 kHz stereo) | Voice output |
+| Seeed reSpeaker Lite (XMOS XU316, USB firmware) | Microphones (16 kHz) |
+| Speaker on the reSpeaker Lite | Voice output |
 
 Models shipped on-device (~6 GB total): Gemma 4 E2B Q4_K_M + mmproj,
 Moonshine small streaming (STT), Piper lessac-medium, YOLO11n TensorRT FP16, and a custom

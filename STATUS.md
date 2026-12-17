@@ -461,6 +461,18 @@ routing through `Router` internals caused a ~10.8 s/call hub round-trip.
 | Full ROS system soak (no VLM) | 5.57 GB avg / 5.96 GB peak |
 | GPU VLM + camera/YOLO/Depth | **did not fit** (CUDA OOM) |
 
+### Phase 4 audio — reSpeaker Lite (Jetson, 2026-12-17, commit a3288ca, MAXN SUPER)
+USB card `2886:0019`, firmware 2.0.7; replaces the USB mic and UACDemoV1.0 speaker.
+`bench/bench_audio_levels.py`, robot still, one run each:
+
+- Quiet room (`p4_audio_noise_quiet.json`): p10 -69.2, p90 -55.5 dBFS, no clipping; the two
+  capture channels measure the same.
+- Robot speaking (`p4_audio_echo_first.json`): **its own speech is barely cancelled**. At
+  `speaker_volume` 0.05–0.3 the mic peaks at -1.7 to -0.4 dBFS (p90 -15 to -11) and
+  Moonshine transcribes the sentence. Cause not yet known (speaker placement or level, or
+  the firmware's echo canceller). Do not rely on AEC, e.g. for barge-in during speech.
+- Not yet measured: human speech at distance, motor noise, wake word and "stop" rate.
+
 ## Decision log
 | Date | Decision | Why | Evidence |
 |---|---|---|---|
@@ -514,6 +526,7 @@ routing through `Router` internals caused a ~10.8 s/call hub round-trip.
 | 2026-10-29 | **src/ budget `< 3,500` → `< 4,500` lines for v1, including Phase 5** (operator decision) | 3,514 after the deletion pass plus the HAL gyro heading; Phase 5 (planner, skills, selector ≤ 60, verify, mission loop, decision log) is estimated at ~850–950 lines. A deletion pass still runs at the end of each phase | `find src -name '*.py' \| xargs cat \| wc -l` |
 | 2026-11-01 | **Each mission run owns its cancel event; Gemma frames are undistorted** | `Mission.start()` replaced the shared cancel event, so a run still blocked in TTS or a Gemma call after the 2 s join read the new, unset event and could drive again and reset the state to IDLE (laptop repro: stale `drive(0.35, 0.35)`). Frames for describe / verify / ASK_PLANNER now go through `CameraGeometry.undistort` as ARCHITECTURE §5 specifies (it was never called). Also: `plan()` soft-fails, nested tool-call JSON parses, `max_mission_s` is in robot.yaml, Moonshine `medium` maps correctly | `tests/test_mission.py` (2 new tests fail before, pass after); 201 pass |
 | 2026-11-17 | **Review patch (laptop-verified only; not yet run on the Jetson).** ByteTrack is fed from conf 0.1 and the mission pursues the locked track id; snapshots carry their capture time and stale detections are ignored; spoken nouns map to detector classes; low battery refuses motion; `spin()` timeout scales with the angle; rectangular engines and other models via `scripts/export_yolo.sh` | `model.track(conf=0.35)` filtered boxes before the tracker, track ids were unused, and a stalled camera left a frozen detection the mission would drive at. Synthetic laptop bench (YOLO11n, 150 frames/case): target seen 85 → 142, 12 → 147, 35 → 95 frames; YOLO11s at 640 sees 147–150 where YOLO11n sees 15–91. Full list and open findings in `docs/review_2026-11-17.md`; detector options in `docs/detection_tuning.md` | `bench/bench_detect_marginal.py` → `p3b_detect_marginal_laptop.json` (x86 CPU, `.pt` weights); 224 laptop tests |
+| 2026-12-17 | **Audio hardware is a reSpeaker Lite** (mic + speaker, 16 kHz); software `mic_gain` and `speaker_volume` (0.2) | operator swapped the hardware; the card has no mixer controls; 0.5 was too loud. The B1 STT results were taken with the old mic and need re-measuring | §Phase 4 audio |
 
 ## Known issues
 1. CUDA/NvMap allocation failures — mmproj load (`NvMapMemAllocInternalTagged error 12`) and the camera (`Failed to create CaptureSession` / `(Argus) InsufficientMemory`) — after any heavy NvMap use. Fix (needs sudo): `sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory`, then retry. Do **not** raise `vm.min_free_kbytes` (it deflates MemAvailable ~2 GB and forces swap — see G1). llama-server sometimes needs 2–4 retries; must go into `scripts/doctor.sh` (Phase 7).

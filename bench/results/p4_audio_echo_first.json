@@ -1,0 +1,45 @@
+{
+  "name": "p4_audio_echo_first",
+  "date": "2026-12-17T10:21:57",
+  "commit": "a3288ca",
+  "power_mode": "NV Power Mode: MAXN_SUPER 2",
+  "clocks": "n/a",
+  "floor": {
+    "peak_dbfs": -41.3,
+    "clipped_share": 0.0,
+    "rms_p10_dbfs": -65.3,
+    "rms_p90_dbfs": -54.7
+  },
+  "volumes": {
+    "0.05": {
+      "peak_dbfs": -1.7,
+      "clipped_share": 0.0,
+      "rms_p10_dbfs": -61.9,
+      "rms_p90_dbfs": -15.0,
+      "stt_of_own_speech": "Looking for the red cup, I will turn left and search a little further away."
+    },
+    "0.1": {
+      "peak_dbfs": -0.4,
+      "clipped_share": 0.0,
+      "rms_p10_dbfs": -41.9,
+      "rms_p90_dbfs": -11.3,
+      "stt_of_own_speech": "More looking for the red cup, I will turn left and search a little further away."
+    },
+    "0.2": {
+      "peak_dbfs": -0.4,
+      "clipped_share": 0.0,
+      "rms_p10_dbfs": -49.6,
+      "rms_p90_dbfs": -10.9,
+      "stt_of_own_speech": "Looking for the red cup, I will turn left and search a little further away."
+    },
+    "0.3": {
+      "peak_dbfs": -0.4,
+      "clipped_share": 0.0,
+      "rms_p10_dbfs": -49.9,
+      "rms_p90_dbfs": -11.4,
+      "stt_of_own_speech": "Look for the red cup, I will turn left and search a little further away."
+    }
+  },
+  "mixer": "$ amixer -c Lite contents\nnumid=3,iface=CARD,name='Clock Source 1 Validity'\n  ; type=BOOLEAN,access=r-------,values=1\n  : values=on\nnumid=2,iface=PCM,name='Capture Channel Map'\n  ; type=INTEGER,access=r----R--,values=2,min=0,max=36,step=0\n  : values=0,0\n  | container\n    | chmap-fixed=FL,FR\nnumid=1,iface=PCM,name='Playback Channel Map'\n  ; type=INTEGER,access=r----R--,values=2,min=0,max=36,step=0\n  : values=0,0\n  | container\n    | chmap-fixed=FL,FR\n$ pactl list sinks\nName: alsa_output.platform-sound.analog-stereo\nMute: no\nVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB\nName: alsa_output.usb-Seeed_Studio_ReSpeaker_Lite_0000000001-00.analog-stereo\nMute: no\nVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB\n$ pactl list sources\nName: alsa_output.platform-sound.analog-stereo.monitor\nMute: no\nVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB\nName: alsa_input.platform-sound.analog-stereo\nMute: no\nVolume: front-left: 52428 /  80% / -5.81 dB,   front-right: 52428 /  80% / -5.81 dB\nName: alsa_output.usb-Seeed_Studio_ReSpeaker_Lite_0000000001-00.analog-stereo.monitor\nMute: no\nVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB\nName: alsa_input.usb-Seeed_Studio_ReSpeaker_Lite_0000000001-00.analog-stereo\nMute: no\nVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB",
+  "speaker_volume": 0.2
+}
